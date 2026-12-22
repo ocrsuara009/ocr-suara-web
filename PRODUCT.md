@@ -8,7 +8,7 @@ web
 
 ## Stack
 
-Vue 3 with Vite and Tailwind CSS 4. The interface runs on mock data (`src/mock.js`); the API is not connected yet.
+Vue 3 with Vite and Tailwind CSS 4. All data comes from the API (`src/api.js`).
 
 ## Users
 

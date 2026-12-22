@@ -1,6 +1,7 @@
 <script setup>
 import { ref } from 'vue'
-import { isAdmin, signOut, username } from '../session.js'
+import { signOut } from '../api.js'
+import { isAdmin, username } from '../session.js'
 import AppIcon from './AppIcon.vue'
 import BrandMark from './BrandMark.vue'
 

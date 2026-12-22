@@ -1,17 +1,40 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import AppIcon from '../components/AppIcon.vue'
 import DocumentViewer from '../components/DocumentViewer.vue'
 import EmptyState from '../components/EmptyState.vue'
 import StatusBadge from '../components/StatusBadge.vue'
-import { suaraDetail } from '../mock.js'
-import { listTitle, username } from '../session.js'
+import { getSuara } from '../api.js'
+import { listTitle } from '../session.js'
+import { toRecord } from '../suara.js'
 
 const props = defineProps({ id: { type: String, required: true } })
 
-const record = computed(() => suaraDetail(username.value, props.id))
+const route = useRoute()
+const state = ref('loading')
+const record = ref(null)
 const partyVotes = computed(() => record.value.parties.reduce((sum, party) => sum + party.total, 0))
 const openDocument = ref(null)
+
+async function load() {
+  const { id } = props
+  state.value = 'loading'
+  openDocument.value = null
+  try {
+    const loaded = toRecord(await getSuara(id))
+    if (id !== props.id) return
+    record.value = loaded
+    state.value = 'ready'
+    // The sections did not exist yet when the router looked for the one in the address.
+    await nextTick()
+    document.getElementById(route.hash.slice(1))?.scrollIntoView()
+  } catch (error) {
+    // Not a number, another user's, or deleted.
+    if (id === props.id) state.value = [400, 403, 404, 422].includes(error.status) ? 'missing' : 'error'
+  }
+}
+watch(() => props.id, load, { immediate: true })
 
 const code = 'font-mono text-13 font-medium text-ink-secondary'
 const columns = 'grid grid-cols-[repeat(auto-fit,minmax(min(420px,100%),1fr))] items-start gap-x-14 gap-y-6'
@@ -21,7 +44,11 @@ const columns = 'grid grid-cols-[repeat(auto-fit,minmax(min(420px,100%),1fr))] i
   <main class="page pt-5 pb-16">
     <RouterLink to="/" class="link gap-1.5"><AppIcon name="arrowBack" />{{ listTitle }}</RouterLink>
 
-    <EmptyState v-if="!record" tag="h1" icon="inbox" title="This suara was not found" text="It may have been deleted, or it belongs to another user." />
+    <p v-if="state === 'loading'" role="status" class="mt-6 text-15 text-ink-secondary">Loading the suara</p>
+    <EmptyState v-else-if="state === 'error'" tag="h1" icon="error" title="This suara could not be loaded" text="Check your connection, then try again.">
+      <button type="button" class="btn" @click="load"><AppIcon name="refresh" />Try again</button>
+    </EmptyState>
+    <EmptyState v-else-if="state === 'missing'" tag="h1" icon="inbox" title="This suara was not found" text="It may have been deleted, or it belongs to another user." />
 
     <template v-else>
       <div class="mt-1 flex flex-wrap items-end justify-between gap-x-8 gap-y-2">
@@ -67,10 +94,10 @@ const columns = 'grid grid-cols-[repeat(auto-fit,minmax(min(420px,100%),1fr))] i
       <section id="rincian" class="mt-10">
         <div class="flex flex-wrap items-baseline gap-x-4 gap-y-1">
           <h2 class="font-display text-22 font-semibold">Rincian suara</h2>
-          <p class="text-15 text-ink-secondary">{{ record.parties.length }} party pages, {{ partyVotes }} votes</p>
+          <p class="text-15 text-ink-secondary">{{ record.parties.length }} party {{ record.parties.length === 1 ? 'page' : 'pages' }}, {{ partyVotes }} votes</p>
         </div>
         <div class="mt-4 grid grid-cols-[repeat(auto-fill,minmax(min(340px,100%),1fr))] gap-5">
-          <article v-for="(party, i) in record.parties" :key="party.name" class="panel px-4.5 pt-3.5 pb-1.5">
+          <article v-for="(party, i) in record.parties" :key="party.id" class="panel px-4.5 pt-3.5 pb-1.5">
             <div class="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle pb-2">
               <h3 class="text-15 font-bold">{{ party.name }}</h3>
               <button
@@ -85,8 +112,8 @@ const columns = 'grid grid-cols-[repeat(auto-fit,minmax(min(420px,100%),1fr))] i
             <table class="table-data">
               <tbody>
                 <tr><th scope="row">Suara partai (A.1)</th><td class="num">{{ party.own }}</td></tr>
-                <tr v-for="candidate in party.candidates" :key="candidate.number">
-                  <th scope="row"><span :class="code" class="mr-2.5">{{ candidate.number }}</span>{{ candidate.name }}</th>
+                <tr v-for="(candidate, row) in party.candidates" :key="row">
+                  <th scope="row">{{ candidate.name }}</th>
                   <td class="num">{{ candidate.votes }}</td>
                 </tr>
               </tbody>

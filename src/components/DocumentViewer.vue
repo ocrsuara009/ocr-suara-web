@@ -1,5 +1,6 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { getDocument } from '../api.js'
 import AppIcon from './AppIcon.vue'
 
 const props = defineProps({
@@ -18,6 +19,7 @@ const documents = computed(() => {
   const list = [
     {
       title: 'Suara',
+      document: props.record.document,
       groups: [
         { title: 'Votes', rows: [['Suara sah (V.A)', valid], ['Suara tidak sah (V.B)', invalid], ['Suara total (V.C)', total]] },
         { title: 'Station', rows: station },
@@ -25,9 +27,10 @@ const documents = computed(() => {
     },
     ...parties.map((party) => ({
       title: party.name,
+      document: party.document,
       groups: [
         { rows: [['Suara partai (A.1)', party.own]] },
-        { title: 'Candidates (A.2)', rows: party.candidates.map((c) => [`${c.number} ${c.name}`, c.votes]) },
+        { title: 'Candidates (A.2)', rows: party.candidates.map((c) => [c.name, c.votes]) },
         { title: 'Total', rows: [['Jumlah suara sah', party.total]] },
       ],
     })),
@@ -35,6 +38,7 @@ const documents = computed(() => {
   if (beritaAcara) {
     list.push({
       title: 'Berita acara',
+      document: beritaAcara.document,
       groups: [
         {
           title: 'Voters: men / women / total',
@@ -47,6 +51,29 @@ const documents = computed(() => {
   return list
 })
 const current = computed(() => documents.value[index.value])
+
+// The photo needs the login token, so it is fetched and shown from memory.
+const photo = ref('')
+const failed = ref(false)
+let latest = 0
+function clearPhoto() {
+  latest++
+  URL.revokeObjectURL(photo.value)
+  photo.value = ''
+}
+async function loadPhoto() {
+  clearPhoto()
+  const mine = latest
+  failed.value = false
+  try {
+    const blob = await getDocument(current.value.document)
+    if (mine === latest) photo.value = URL.createObjectURL(blob)
+  } catch {
+    if (mine === latest) failed.value = true
+  }
+}
+watch(index, loadPhoto, { immediate: true })
+onUnmounted(clearPhoto)
 
 function step(by) {
   index.value = (index.value + by + documents.value.length) % documents.value.length
@@ -88,9 +115,13 @@ onMounted(() => dialog.value.showModal())
     >
       <div class="overflow-auto overscroll-contain p-6">
         <div class="mx-auto" :style="{ width: `min(${zoom * 620}px, ${zoom * 100}%)` }">
-          <!-- shortcut: a placeholder box, show the photo here once it can be fetched with the bearer token. -->
-          <div class="flex aspect-[1000/1553] w-full items-center justify-center rounded-md border border-viewer-border bg-viewer-raised text-14 text-on-viewer-muted">
-            Form photo
+          <img v-if="photo" :src="photo" :alt="`${current.title}, form photo`" class="h-auto w-full rounded-md">
+          <div v-else role="status" class="flex aspect-[1000/1553] w-full flex-col items-center justify-center gap-3 rounded-md border border-viewer-border bg-viewer-raised text-14 text-on-viewer-muted">
+            <template v-if="failed">
+              The photo could not be loaded.
+              <button type="button" class="btn-viewer w-auto px-3" @click="loadPhoto">Try again</button>
+            </template>
+            <template v-else>Loading the photo</template>
           </div>
         </div>
       </div>
@@ -99,7 +130,7 @@ onMounted(() => dialog.value.showModal())
         <section v-for="group in current.groups" :key="group.title" class="mt-2 not-first-of-type:mt-5">
           <h4 v-if="group.title" class="border-b border-border-input pt-3 pb-1.5 text-13 font-bold text-ink-secondary">{{ group.title }}</h4>
           <dl>
-            <div v-for="[label, value] in group.rows" :key="label" class="flex items-baseline justify-between gap-4 border-b border-divider py-2.25 text-14">
+            <div v-for="([label, value], row) in group.rows" :key="row" class="flex items-baseline justify-between gap-4 border-b border-divider py-2.25 text-14">
               <dt>{{ label }}</dt>
               <dd class="text-right font-mono font-semibold">{{ value }}</dd>
             </div>

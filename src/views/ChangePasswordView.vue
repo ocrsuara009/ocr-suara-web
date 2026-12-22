@@ -2,7 +2,7 @@
 import { reactive, ref } from 'vue'
 import AppIcon from '../components/AppIcon.vue'
 import PasswordField from '../components/PasswordField.vue'
-import { mockMode } from '../mock.js'
+import { changePassword, failureText } from '../api.js'
 import { passwordErrors } from '../password.js'
 import { username } from '../session.js'
 
@@ -12,13 +12,29 @@ const fields = reactive([
   { id: 'confirm', label: 'Confirm new password', autocomplete: 'new-password', value: '', error: '' },
 ])
 const done = ref(false)
+const busy = ref(false)
+const failure = ref(null)
 
-function submit() {
-  const errors = passwordErrors(fields.map((field) => field.value))
-  if (!errors.some(Boolean) && mockMode() === 'fail') errors[0] = 'This is not your current password. Check it and try again.'
+async function submit() {
+  if (busy.value) return
+  failure.value = null
+  const values = fields.map((field) => field.value)
+  const errors = passwordErrors(values)
+  if (!errors.some(Boolean)) {
+    busy.value = true
+    try {
+      await changePassword(values)
+      done.value = true
+    } catch (error) {
+      if (error.status === 403) errors[0] = 'This is not your current password. Check it and try again.'
+      else failure.value = error
+    } finally {
+      busy.value = false
+    }
+  }
   fields.forEach((field, i) => (field.error = errors[i]))
-  done.value = !errors.some(Boolean)
-  if (!done.value) document.getElementById(fields.find((field) => field.error).id).focus()
+  const wrong = fields.find((field) => field.error)
+  if (wrong) document.getElementById(wrong.id).focus()
 }
 </script>
 
@@ -38,6 +54,10 @@ function submit() {
           <RouterLink to="/" class="btn mt-3">Go to suara</RouterLink>
         </div>
         <form v-else class="flex flex-col gap-5.5" novalidate @submit.prevent="submit">
+          <div v-if="failure" role="alert" class="flex items-start gap-2.5 rounded-control bg-danger-bg px-3.5 py-3 text-14 leading-[1.45] text-danger-dark">
+            <AppIcon name="error" class="text-danger" />
+            <span>{{ failureText(failure) }}</span>
+          </div>
           <PasswordField
             v-for="field in fields"
             :id="field.id"
@@ -48,7 +68,7 @@ function submit() {
             :error="field.error"
             @update:model-value="field.error = ''"
           />
-          <button type="submit" class="btn-primary mt-1">Change password</button>
+          <button type="submit" class="btn-primary mt-1">{{ busy ? 'Saving' : 'Change password' }}</button>
         </form>
       </div>
     </div>

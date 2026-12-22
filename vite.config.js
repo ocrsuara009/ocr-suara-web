@@ -7,7 +7,7 @@ export default defineConfig(({ mode }) => {
   const headers = securityHeaders(loadEnv(mode, import.meta.dirname, ['SECURITY_HEADER_', 'VITE_']))
   return {
     plugins: [vue(), tailwindcss()],
-    // These cover the dev and preview servers only; vercel.ts covers production.
+    // These cover the dev and preview servers only; vercel-output.js covers production.
     server: { headers },
     preview: { headers },
   }

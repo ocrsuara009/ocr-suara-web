@@ -18,7 +18,7 @@ Add `?mock=fail` to an address to see failed requests, or `/?mock=empty` for an 
 
 ## Security headers
 
-Each `SECURITY_HEADER_*` variable is sent as a response header: by `vite.config.js` for `npm run dev` and `npm run preview`, and by `vercel.ts` on Vercel.
+Each `SECURITY_HEADER_*` variable is sent as a response header: by `vite.config.js` for `npm run dev` and `npm run preview`, and by `vercel-output.js` on Vercel, which runs `npm run vercel-build`.
 
 The `.env.*` files are not in git, so add every variable from `.env.production` to the Vercel project's environment variables,
 with the real API address in `VITE_API_BASE_URL`. The build stops if that address or the content security policy is missing.

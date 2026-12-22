@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { spell, suaraDetail, suaraFor } from '../src/mock.js'
+import { createServer } from 'vite'
 import { passwordErrors } from '../src/password.js'
+import { toRecord, tpsLabel, wib } from '../src/suara.js'
 import { securityHeaders } from '../security-headers.js'
 
 test('password rules', () => {
@@ -12,19 +13,79 @@ test('password rules', () => {
   assert.match(passwordErrors(['old', 'é'.repeat(37), 'é'.repeat(37)])[1], /at most 72/)
 })
 
-test('users only reach their own suara', () => {
-  assert.equal(suaraFor('admin01').length, 27)
-  assert.ok(suaraFor('budi01').every((row) => row.by === 'budi01'))
-  assert.equal(suaraDetail('budi01', '1'), undefined)
+test('API answers become a record', () => {
+  const suara = {
+    status_id: 1, submitted_by: 'budi01', created_at: '2026-09-18T18:30:00Z', document_filename: 'a.jpg',
+    kecamatan: 'BUNGURSARI', kelurahan_desa: 'SUKAJAYA', daerah_pemilihan: '', nomor_tps: '001 (SATU)', ditetapkan_di: '',
+    tanggal: 14, bulan: 2, tahun: 2024, suara_sah: 208, suara_tidak_sah: 23, suara_total: 231,
+  }
+  const party = {
+    id: 40, document_filename: 'b.jpg', jumlah_suara_sah: 57,
+    suara_partai: { nama_partai: '', jumlah_suara: 45 }, suara_calon: [{ nama_calon: '1 CONTOH', jumlah_suara: 12 }],
+  }
+  const draft = toRecord({ suara, parties: [party], beritaAcara: null })
+  assert.equal(draft.tps, 'TPS 001')
+  assert.equal(draft.complete, false)
+  assert.equal(draft.beritaAcara, null)
+  assert.equal(draft.parties[0].document, 'suara-rincian/b.jpg')
+  assert.deepEqual(draft.parties[0].candidates, [{ name: '1 CONTOH', votes: 12 }])
+  assert.deepEqual(draft.station.slice(4), [['Ditetapkan di', 'Not known'], ['Tanggal', '14 Februari 2024']])
+
+  const voters = (jumlah) => ({ laki_laki: 1, perempuan: 2, jumlah })
+  const complete = toRecord({
+    suara: { ...suara, status_id: 2, tanggal: 0, bulan: 0, tahun: 0 },
+    parties: [],
+    beritaAcara: {
+      document_filename: 'c.jpg', data_pemilih: voters(1), data_pemilih_dpt: voters(2), data_pemilih_dptb: voters(3), data_pemilih_dpk: voters(4),
+      jumlah_pengguna_suara: voters(5), data_pemilih_difabel: voters(6),
+      data_penggunaan: { diterima: 273, digunakan: 231, dikembalikan: 0, tidak_terpakai: 42 },
+    },
+  })
+  assert.equal(complete.station[5][1], 'Not known')
+  assert.deepEqual(complete.beritaAcara.voters.map((row) => row[4]), [1, 2, 3, 4, 5, 6])
+  assert.deepEqual(complete.beritaAcara.ballots.map((row) => row[1]), [273, 231, 0, 42])
+
+  assert.equal(tpsLabel(''), 'TPS not known')
+  assert.match(wib('2026-09-18T18:30:00Z'), /^19 Sept? 2026, 01:30$/)
 })
 
-test('sample records match the design', () => {
-  const complete = suaraDetail('admin01', '1')
-  assert.equal(complete.parties.reduce((sum, party) => sum + party.total, 0), complete.valid)
-  const draft = suaraDetail('admin01', '2')
-  assert.equal(draft.parties.length, 2)
-  assert.equal(draft.beritaAcara, null)
-  assert.deepEqual([1, 11, 14, 40, 47].map(spell), ['SATU', 'SEBELAS', 'EMPAT BELAS', 'EMPAT PULUH', 'EMPAT PULUH TUJUH'])
+test('an expired login is renewed once, or ended', async (t) => {
+  const stored = new Map([['session', JSON.stringify({ access_token: 'old', refresh_token: 'refresh' })]])
+  const visited = []
+  const stub = (name, value) => {
+    const original = Object.getOwnPropertyDescriptor(globalThis, name)
+    Object.defineProperty(globalThis, name, { value, configurable: true, writable: true })
+    t.after(() => (original ? Object.defineProperty(globalThis, name, original) : delete globalThis[name]))
+  }
+  stub('sessionStorage', {
+    getItem: (key) => stored.get(key) ?? null,
+    setItem: (key, value) => stored.set(key, value),
+    removeItem: (key) => stored.delete(key),
+  })
+  stub('location', { assign: (path) => visited.push(path) })
+  let accepted = 'new'
+  let renewals = 0
+  stub('fetch', async (url, { headers }) => {
+    if (url.endsWith('/refresh-token')) {
+      renewals++
+      assert.equal(headers.Authorization, 'Bearer refresh')
+      return accepted ? Response.json({ data: { access_token: 'new' } }) : new Response('', { status: 401 })
+    }
+    return headers.Authorization === `Bearer ${accepted}` ? Response.json({ data: [] }) : new Response('', { status: 401 })
+  })
+
+  const vite = await createServer({ server: { middlewareMode: true, ws: false }, appType: 'custom', logLevel: 'error' })
+  t.after(() => vite.close())
+  const { listSettings } = await vite.ssrLoadModule('/src/api.js')
+
+  assert.deepEqual(await Promise.all([listSettings(), listSettings()]), [[], []])
+  assert.equal(renewals, 1)
+  assert.deepEqual(JSON.parse(stored.get('session')), { access_token: 'new', refresh_token: 'refresh' })
+
+  accepted = ''
+  await assert.rejects(listSettings(), { status: 401 })
+  assert.equal(stored.has('session'), false)
+  assert.deepEqual(visited, ['/login'])
 })
 
 test('security headers come from prefixed variables', () => {

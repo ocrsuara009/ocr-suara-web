@@ -4,55 +4,80 @@ import AppIcon from '../components/AppIcon.vue'
 import EmptyState from '../components/EmptyState.vue'
 import SelectField from '../components/SelectField.vue'
 import StatusBadge from '../components/StatusBadge.vue'
-import { USERS, mockMode, request, suaraFor } from '../mock.js'
-import { isAdmin, listTitle, username } from '../session.js'
+import { listSuara, listUsers } from '../api.js'
+import { isAdmin, listTitle } from '../session.js'
+import { tpsLabel, wib } from '../suara.js'
 
 defineOptions({ name: 'HomeView' })
 
 const STATUSES = [
-  { label: 'All', value: null },
-  { label: 'Draft', value: false },
-  { label: 'Complete', value: true },
+  { label: 'All', value: '' },
+  { label: 'Draft', value: 1 },
+  { label: 'Complete', value: 2 },
 ]
 
 const state = ref('loading')
-const all = ref([])
-const filters = reactive({ complete: null, by: '' })
+const rows = ref([])
+const total = ref(0)
+const drafts = ref(0)
+const users = ref([])
+const filters = reactive({ status_id: '', user_id: '' })
 const limit = ref(10)
 const page = ref(1)
 
+let latest = 0
 async function load() {
+  const current = ++latest
   state.value = 'loading'
   try {
-    await request()
-    all.value = mockMode() === 'empty' ? [] : suaraFor(username.value)
+    const list = await listSuara({ ...filters, limit: limit.value, page: page.value })
+    // A newer request is on its way, for example after another filter was chosen.
+    if (current !== latest) return
+    rows.value = list.rows
+    total.value = list.total
+    drafts.value = list.drafts
     state.value = 'ready'
+    // The list became shorter than the page that was open.
+    if (!list.rows.length && page.value > 1) page.value = 1
   } catch {
-    state.value = 'error'
+    if (current === latest) state.value = 'error'
   }
 }
-load()
 
-function clearFilters() {
-  filters.complete = null
-  filters.by = ''
+async function loadUsers() {
+  if (!isAdmin.value) return
+  try {
+    users.value = await listUsers()
+  } catch {
+    // The list works without this filter, and Refresh tries again.
+  }
 }
 
-const filtered = computed(() => filters.complete !== null || filters.by !== '')
-const matches = computed(() =>
-  all.value.filter((row) => (filters.complete === null || row.complete === filters.complete) && (!filters.by || row.by === filters.by)),
-)
+function refresh() {
+  load()
+  loadUsers()
+}
+refresh()
+
+function clearFilters() {
+  filters.status_id = ''
+  filters.user_id = ''
+}
+
+const filtered = computed(() => filters.status_id !== '' || filters.user_id !== '')
 const from = computed(() => (page.value - 1) * limit.value)
-const to = computed(() => Math.min(from.value + limit.value, matches.value.length))
-const rows = computed(() => matches.value.slice(from.value, to.value))
-watch([filters, limit, all], () => (page.value = 1))
+const to = computed(() => Math.min(from.value + limit.value, total.value))
+watch(page, load)
+watch([filters, limit], () => {
+  if (page.value === 1) load()
+  else page.value = 1
+})
 
 const count = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`
 const summary = computed(() => {
   if (state.value === 'loading') return 'Loading the list'
   if (state.value === 'error') return 'Not loaded'
-  if (!all.value.length) return '0 forms'
-  return `${count(matches.value.length, 'form')}, ${count(matches.value.filter((row) => !row.complete).length, 'draft')}`
+  return `${count(total.value, 'form')}, ${count(drafts.value, 'draft')}`
 })
 
 // Column classes, shared by the header, the rows and the loading skeleton.
@@ -67,7 +92,7 @@ const wide = 'max-sm:hidden'
         <h1 class="font-display text-32 leading-[1.2] font-semibold">{{ listTitle }}</h1>
         <p class="mt-1.5 text-15 text-ink-secondary" aria-live="polite">{{ summary }}</p>
       </div>
-      <button type="button" class="btn" @click="load"><AppIcon name="refresh" />Refresh</button>
+      <button type="button" class="btn" @click="refresh"><AppIcon name="refresh" />Refresh</button>
     </div>
 
     <div class="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3">
@@ -77,16 +102,19 @@ const wide = 'max-sm:hidden'
           :key="status.label"
           type="button"
           class="h-9 rounded-[7px] px-4 text-14 font-semibold"
-          :class="filters.complete === status.value ? 'bg-primary text-white' : 'hover:bg-background'"
-          :aria-pressed="filters.complete === status.value"
-          @click="filters.complete = status.value"
+          :class="filters.status_id === status.value ? 'bg-primary text-white' : 'hover:bg-background'"
+          :aria-pressed="filters.status_id === status.value"
+          @click="filters.status_id = status.value"
         >
           {{ status.label }}
         </button>
       </div>
       <div v-if="isAdmin" class="flex items-center gap-2.5">
         <label for="by" class="text-14 text-ink-secondary">Submitted by</label>
-        <SelectField id="by" v-model="filters.by" :options="USERS"><option value="">Everyone</option></SelectField>
+        <SelectField id="by" v-model="filters.user_id">
+          <option value="">Everyone</option>
+          <option v-for="user in users" :key="user.id" :value="user.id">{{ user.username }}</option>
+        </SelectField>
       </div>
       <button v-if="filtered" type="button" class="h-11 rounded-control px-3 text-14 font-semibold text-primary hover:bg-surface-hover" @click="clearFilters">
         Clear filters
@@ -95,10 +123,10 @@ const wide = 'max-sm:hidden'
 
     <section aria-label="Suara" class="panel mt-4 overflow-clip" :aria-busy="state === 'loading'">
       <EmptyState v-if="state === 'error'" icon="error" title="The list could not be loaded" text="Check your connection, then try again.">
-        <button type="button" class="btn" @click="load"><AppIcon name="refresh" />Try again</button>
+        <button type="button" class="btn" @click="refresh"><AppIcon name="refresh" />Try again</button>
       </EmptyState>
-      <EmptyState v-else-if="state === 'ready' && !all.length" icon="inbox" title="No suara yet" text="Forms sent from the mobile app appear here." />
-      <EmptyState v-else-if="state === 'ready' && !matches.length" icon="inbox" title="No suara match these filters" text="Try another status or another user.">
+      <EmptyState v-else-if="state === 'ready' && !total && !filtered" icon="inbox" title="No suara yet" text="Forms sent from the mobile app appear here." />
+      <EmptyState v-else-if="state === 'ready' && !total" icon="inbox" title="No suara match these filters" text="Try another status or another user.">
         <button type="button" class="btn" @click="clearFilters">Clear filters</button>
       </EmptyState>
       <table v-else class="table-data">
@@ -126,33 +154,33 @@ const wide = 'max-sm:hidden'
                 :to="{ name: 'detail', params: { id: row.id } }"
                 class="font-bold whitespace-nowrap after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-primary"
               >
-                {{ row.tps }}
+                {{ tpsLabel(row.nomor_tps) }}
               </RouterLink>
             </td>
             <td :class="cell">
-              {{ row.kelurahan }}
-              <span class="mt-0.5 block text-13 whitespace-nowrap text-ink-secondary sm:hidden">{{ row.at }}</span>
+              {{ row.kelurahan_desa }}
+              <span class="mt-0.5 block text-13 whitespace-nowrap text-ink-secondary sm:hidden">{{ wib(row.created_at) }}</span>
             </td>
-            <td :class="cell"><StatusBadge :complete="row.complete" /></td>
-            <td v-if="isAdmin" :class="[cell, wide]">{{ row.by }}</td>
-            <td :class="[cell, wide]" class="font-mono text-13 font-medium! text-ink-secondary">{{ row.at }}</td>
+            <td :class="cell"><StatusBadge :complete="row.status_id === 2" /></td>
+            <td v-if="isAdmin" :class="[cell, wide]">{{ row.submitted_by }}</td>
+            <td :class="[cell, wide]" class="font-mono text-13 font-medium! text-ink-secondary">{{ wib(row.created_at) }}</td>
             <td :class="[cell, wide]"><AppIcon name="chevronRight" class="text-ink-secondary" /></td>
           </tr>
         </tbody>
       </table>
     </section>
 
-    <nav v-if="state === 'ready' && matches.length" aria-label="Pages" class="mt-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 text-14 text-ink-secondary">
+    <nav v-if="state !== 'error' && total" aria-label="Pages" class="mt-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 text-14 text-ink-secondary">
       <div class="flex items-center gap-2.5">
         <label for="limit">Rows per page</label>
         <SelectField id="limit" v-model="limit" :options="[10, 25, 50, 100]" class="text-ink" />
       </div>
       <div class="flex items-center gap-2 text-ink">
-        <span class="mr-2 text-ink-secondary" aria-live="polite">{{ from + 1 }}&ndash;{{ to }} of {{ matches.length }}</span>
+        <span class="mr-2 text-ink-secondary" aria-live="polite">{{ from + 1 }}&ndash;{{ to }} of {{ total }}</span>
         <button type="button" class="btn w-11 px-0 disabled:opacity-40" aria-label="Previous page" :disabled="page === 1" @click="page--">
           <AppIcon name="chevronLeft" :size="22" />
         </button>
-        <button type="button" class="btn w-11 px-0 disabled:opacity-40" aria-label="Next page" :disabled="to >= matches.length" @click="page++">
+        <button type="button" class="btn w-11 px-0 disabled:opacity-40" aria-label="Next page" :disabled="to >= total" @click="page++">
           <AppIcon name="chevronRight" :size="22" />
         </button>
       </div>

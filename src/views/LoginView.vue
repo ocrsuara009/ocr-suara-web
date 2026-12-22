@@ -4,19 +4,26 @@ import { useRouter } from 'vue-router'
 import AppIcon from '../components/AppIcon.vue'
 import BrandMark from '../components/BrandMark.vue'
 import PasswordField from '../components/PasswordField.vue'
-import { LOGINS } from '../mock.js'
-import { signIn } from '../session.js'
+import { failureText, signIn } from '../api.js'
 
 const router = useRouter()
 const name = ref('')
 const password = ref('')
-const failed = ref(false)
+const failure = ref(null)
+const busy = ref(false)
 
-function submit() {
-  failed.value = !LOGINS.includes(name.value) || !password.value
-  if (failed.value) return
-  signIn(name.value)
-  router.push({ name: 'home' })
+async function submit() {
+  if (busy.value) return
+  busy.value = true
+  failure.value = null
+  try {
+    await signIn(name.value, password.value)
+    router.push({ name: 'home' })
+  } catch (error) {
+    failure.value = error
+  } finally {
+    busy.value = false
+  }
 }
 
 // Handwritten digits, drawn in a 24 x 28 box.
@@ -42,16 +49,17 @@ const BOXES = [
         <h1 class="mt-6 font-display text-36 leading-[1.1] font-semibold">Suara</h1>
         <p class="mt-2.5 text-16 leading-normal text-ink-secondary">Sign in to check the vote forms sent from the polling stations.</p>
         <form class="mt-9 flex flex-col gap-5" @submit.prevent="submit">
-          <div v-if="failed" role="alert" class="flex items-start gap-2.5 rounded-control bg-danger-bg px-3.5 py-3 text-14 leading-[1.45] text-danger-dark">
+          <div v-if="failure" role="alert" class="flex items-start gap-2.5 rounded-control bg-danger-bg px-3.5 py-3 text-14 leading-[1.45] text-danger-dark">
             <AppIcon name="error" class="text-danger" />
-            <span><strong>Incorrect username or password.</strong> Check both fields and try again.</span>
+            <span v-if="failure.status === 401"><strong>Incorrect username or password.</strong> Check both fields and try again.</span>
+            <span v-else>{{ failureText(failure) }}</span>
           </div>
           <div class="flex flex-col gap-2">
             <label for="username" class="text-14 font-semibold">Username</label>
             <input id="username" v-model.trim="name" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" class="field">
           </div>
           <PasswordField id="password" v-model="password" label="Password" autocomplete="current-password" />
-          <button type="submit" class="btn-primary mt-2">Sign in</button>
+          <button type="submit" class="btn-primary mt-2">{{ busy ? 'Signing in' : 'Sign in' }}</button>
         </form>
       </div>
     </main>

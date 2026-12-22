@@ -2,7 +2,7 @@
 import AppIcon from './AppIcon.vue'
 
 defineOptions({ inheritAttrs: false })
-defineProps({ options: { type: Array, required: true } })
+defineProps({ options: { type: Array, default: () => [] } })
 const model = defineModel({ type: [String, Number], required: true })
 </script>
 

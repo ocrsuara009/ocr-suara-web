@@ -1,7 +1,7 @@
 # Suara web monitor
 
 Read-only web monitor for the OCR Suara project, built with Vue 3, Vite and Tailwind CSS 4.
-It is the interface only: all data comes from `src/mock.js` and nothing is sent to a server.
+All data comes from the API in `../ocr-suara-api`, at the address in `VITE_API_BASE_URL`.
 
 ```bash
 npm install
@@ -9,12 +9,8 @@ npm run dev
 npm test
 ```
 
-Sign in with any password:
-
-- `admin01` is an admin: every suara, plus Setting.
-- `a.nugroho`, `budi01`, `d.prakoso` or `s.rahma` is a regular user: own suara only.
-
-Add `?mock=fail` to an address to see failed requests, or `/?mock=empty` for an empty list.
+Start the API first, with `http://localhost:5173` in its `CORS_ALLOW_ORIGINS`, and sign in with an account from its database.
+Admins see every suara and Setting, other users only their own suara.
 
 ## Security headers
 

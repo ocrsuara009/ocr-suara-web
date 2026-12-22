@@ -1,0 +1,122 @@
+@import 'tailwindcss';
+
+/* Colors match ../ocr-suara-mobile/lib/theme/app_colors.dart. */
+@theme {
+  --color-background: #f4f1ea;
+  --color-surface: #ffffff;
+  --color-surface-hover: #fbfaf6;
+  --color-primary: #24457f;
+  --color-primary-dark: #16305c;
+  --color-primary-border: #9fb2d4;
+  --color-on-primary-muted: #d3ddef;
+  --color-ink: #16181d;
+  --color-ink-secondary: #5f5a4e;
+  --color-border-input: #d8d2c6;
+  --color-border-subtle: #e7e2d8;
+  --color-divider: #f0ebe1;
+  --color-draft: #5a5549;
+  --color-draft-bg: #ece8df;
+  --color-complete: #23684b;
+  --color-complete-bg: #e4f0ea;
+  --color-danger: #b3392b;
+  --color-danger-dark: #8f2a1e;
+  --color-danger-bg: #fbe7e3;
+  --color-viewer: #131211;
+  --color-viewer-raised: #26241f;
+  --color-viewer-border: #3a362f;
+  --color-on-viewer: #f7f5ef;
+  --color-on-viewer-muted: #c7c1b3;
+
+  --font-sans: 'Public Sans Variable', system-ui, sans-serif;
+  --font-display: 'Fraunces Variable', Georgia, serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+
+  /* The design's type scale; the number is the size in px. */
+  --text-*: initial;
+  --text-12: 0.75rem;
+  --text-13: 0.8125rem;
+  --text-14: 0.875rem;
+  --text-15: 0.9375rem;
+  --text-16: 1rem;
+  --text-18: 1.125rem;
+  --text-19: 1.1875rem;
+  --text-20: 1.25rem;
+  --text-21: 1.3125rem;
+  --text-22: 1.375rem;
+  --text-32: 2rem;
+  --text-36: 2.25rem;
+
+  --radius-control: 10px;
+  --radius-panel: 14px;
+}
+
+@layer base {
+  html {
+    line-height: normal;
+  }
+  html:has(dialog[open]) {
+    overflow: hidden;
+  }
+  body {
+    @apply bg-background font-sans text-ink antialiased;
+  }
+  button:not(:disabled),
+  select {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
+  ::selection {
+    background: #c9d6ec;
+  }
+}
+
+@layer components {
+  .page {
+    @apply mx-auto w-full max-w-300 px-6;
+  }
+  .panel {
+    @apply rounded-panel border border-border-subtle bg-surface;
+  }
+  .link {
+    @apply inline-flex min-h-11 items-center text-14 font-semibold text-primary hover:text-primary-dark;
+  }
+  .btn {
+    @apply inline-flex h-11 items-center justify-center gap-2 rounded-control border border-border-input bg-surface px-4 text-14 font-semibold whitespace-nowrap hover:bg-surface-hover;
+  }
+  .btn-primary {
+    @apply flex h-13 w-full items-center justify-center rounded-control bg-primary text-16 font-bold text-white hover:bg-primary-dark;
+  }
+  .btn-viewer {
+    @apply inline-flex size-11 shrink-0 items-center justify-center rounded-control hover:bg-viewer-raised focus-visible:outline-on-viewer;
+  }
+  .field {
+    @apply h-13 w-full rounded-control border border-border-input bg-surface px-4 text-16 caret-primary;
+  }
+
+  .table-data {
+    @apply w-full border-separate border-spacing-0 text-14;
+
+    th {
+      @apply border-b border-border-subtle py-2.5 text-left text-13 font-semibold text-ink-secondary;
+    }
+    td,
+    tbody th {
+      @apply border-b border-divider py-2.5 leading-[1.4] font-normal;
+    }
+    tbody th {
+      @apply text-14 text-ink;
+    }
+    tbody tr:last-child > * {
+      @apply border-b-0;
+    }
+    tfoot > tr > * {
+      @apply border-t border-b-0 border-border-input py-3 text-14 font-bold text-ink;
+    }
+    .num {
+      @apply pl-3 text-right font-mono font-semibold tabular-nums;
+    }
+  }
+}

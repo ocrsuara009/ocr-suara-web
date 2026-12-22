@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "vercel-build": "node vercel-output.js && vite build --outDir .vercel/output/static",
     "preview": "vite preview",
     "test": "node --test"
   },

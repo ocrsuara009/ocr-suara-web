@@ -1,19 +1,13 @@
 import tailwindcss from '@tailwindcss/vite'
 import vue from '@vitejs/plugin-vue'
 import { defineConfig, loadEnv } from 'vite'
-
-const PREFIX = 'SECURITY_HEADER_'
+import { securityHeaders } from './security-headers.js'
 
 export default defineConfig(({ mode }) => {
-  const headers = Object.fromEntries(
-    Object.entries(loadEnv(mode, import.meta.dirname, PREFIX)).map(([key, value]) => [
-      key.slice(PREFIX.length).replaceAll('_', '-'),
-      value,
-    ]),
-  )
+  const headers = securityHeaders(loadEnv(mode, import.meta.dirname, ['SECURITY_HEADER_', 'VITE_']))
   return {
     plugins: [vue(), tailwindcss()],
-    // These cover the dev and preview servers only; the production web server must send the same headers.
+    // These cover the dev and preview servers only; vercel-output.js covers production.
     server: { headers },
     preview: { headers },
   }
